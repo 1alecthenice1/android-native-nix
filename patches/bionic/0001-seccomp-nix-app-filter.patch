@@ -33,7 +33,7 @@ diff --git a/libc/seccomp/seccomp_policy.cpp b/libc/seccomp/seccomp_policy.cpp
 index 1ca4eec..42913b6 100644
 --- a/libc/seccomp/seccomp_policy.cpp
 +++ b/libc/seccomp/seccomp_policy.cpp
-@@ -231,8 +231,49 @@ enum FilterType {
+@@ -231,8 +231,51 @@ enum FilterType {
    APP,
    APP_ZYGOTE,
    SYSTEM,
@@ -43,7 +43,9 @@ index 1ca4eec..42913b6 100644
 +// lineage-rango (docs/nix-design.md): syscalls glibc programs make that the app
 +// filter lacks -- set_robust_list + rseq at every program start (SIGSYS otherwise),
 +// faccessat2 (faccessat), fchmodat2 (fchmodat with flags), openat2 (Go os.Root,
-+// newer Rust/systemd code; same checks as openat). 64-bit only.
++// newer Rust/systemd code; same checks as openat), set*id (OpenSSH's ssh-agent drops privileges it doesn't have; without CAP_SETUID/CAP_SETGID the kernel refuses any real change). 64-bit only.
++// accept: glibc calls the plain syscall (bionic only accept4, so the app filter lacks it);
++// without it an OpenSSH ControlMaster died at its first client (2026-11-25). mbind/get_mempolicy/set_mempolicy: the caller's own memory policy only -- OpenBLAS (numpy, matplotlib) mbinds its buffers at import (SIGSYS, 2026-11-28).
 +#if defined(__aarch64__)
 +#ifndef __NR_rseq
 +#define __NR_rseq 293
@@ -58,7 +60,7 @@ index 1ca4eec..42913b6 100644
 +#define __NR_fchmodat2 452
 +#endif
 +static const long nix_app_extra_syscalls[] = {
-+    __NR_set_robust_list, __NR_rseq, __NR_faccessat2, __NR_fchmodat2, __NR_openat2,
++    __NR_set_robust_list, __NR_rseq, __NR_faccessat2, __NR_fchmodat2, __NR_openat2, __NR_setresuid, __NR_setresgid, __NR_setuid, __NR_setgid, __NR_setreuid, __NR_setregid, __NR_accept, __NR_mbind, __NR_get_mempolicy, __NR_set_mempolicy,
 +};
 +static const size_t nix_app_extra_syscalls_size = arraysize(nix_app_extra_syscalls);
 +#else
@@ -83,7 +85,7 @@ index 1ca4eec..42913b6 100644
  bool _set_seccomp_filter(FilterType type) {
      filter f;
  
-@@ -244,6 +285,7 @@ bool _set_seccomp_filter(FilterType type) {
+@@ -244,6 +287,7 @@ bool _set_seccomp_filter(FilterType type) {
  #endif
  
      switch (type) {
@@ -91,7 +93,7 @@ index 1ca4eec..42913b6 100644
        case APP:
          p = primary_app_filter;
          p_size = primary_app_filter_size;
-@@ -270,6 +312,11 @@ bool _set_seccomp_filter(FilterType type) {
+@@ -270,6 +314,11 @@ bool _set_seccomp_filter(FilterType type) {
          break;
      }
  
@@ -103,7 +105,7 @@ index 1ca4eec..42913b6 100644
  #if defined(SECONDARY_ARCH)
      // Note that for mixed 64/32 bit architectures, ValidateArchitecture inserts a
      // jump that must be changed to point to the start of the 32-bit policy
-@@ -306,6 +353,10 @@ bool set_app_seccomp_filter() {
+@@ -306,6 +355,10 @@ bool set_app_seccomp_filter() {
      return _set_seccomp_filter(FilterType::APP);
  }
  

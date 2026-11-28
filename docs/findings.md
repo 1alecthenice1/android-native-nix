@@ -33,9 +33,22 @@ glibc 2.42 makes:
 - `openat2` — Go's `os.Root`, newer Rust/systemd (an ENOSYS fallback exists, but SIGSYS
   kills first).
 
+Found later, in everyday use:
+
+- `setuid`/`setgid`/`setreuid`/`setregid`/`setresuid`/`setresgid` — OpenSSH's
+  ssh-agent drops privileges it doesn't have. Without CAP_SETUID/CAP_SETGID the kernel
+  refuses any real change, so allowing the calls grants nothing (2026-11-25).
+- `accept` — glibc calls the plain syscall; bionic only uses `accept4`, so the app
+  filter lacks it. An OpenSSH ControlMaster died at its first client (2026-11-25).
+- `mbind`, `get_mempolicy`, `set_mempolicy` — OpenBLAS (numpy, and with it matplotlib)
+  `mbind`s its buffers at import, so `import matplotlib.pyplot` died with SIGSYS. They
+  set only the calling process's own memory policy (2026-11-28; found by a native vs
+  proot benchmark — under proot the import worked).
+
 An app can only tighten its own filter, never loosen it, so the fix is a second app
-filter (stock + those five) that zygote installs only for the configured app.
-Deliberately **not** added: io_uring, SysV IPC, landlock, futex2, NUMA calls.
+filter (stock + these calls) that zygote installs only for the configured app.
+Deliberately **not** added: io_uring, SysV IPC, landlock, futex2, and the NUMA calls
+that act on other processes or move pages (`migrate_pages`, `move_pages`).
 
 ## 3. No prompt, and "getting pseudoterminal attributes: Permission denied"
 

@@ -25,7 +25,7 @@ can grant them to **one app** without weakening the rest of the system.
 | Problem natively | Fix | Where |
 |---|---|---|
 | no `/nix` (read-only, verified root) | empty mountpoint in the root image; zygote bind-mounts the app's own data dir on `/nix` **in that app's mount namespace only** | `frameworks/base` 0001, `native-nix.mk` |
-| glibc programs die with SIGSYS ("Unknown signal 31", nix-on-droid#252): the app seccomp filter lacks `set_robust_list`, `rseq`, `faccessat2`, `fchmodat2`, `openat2` | a second app filter with those five, used only for that app | `bionic` 0001, `frameworks/base` 0002 |
+| glibc programs die with SIGSYS ("Unknown signal 31", nix-on-droid#252): the app seccomp filter lacks `set_robust_list`, `rseq`, `faccessat2`, `fchmodat2`, `openat2`; later also set\*id (ssh-agent), `accept` (OpenSSH ControlMaster), `mbind`/`get_mempolicy`/`set_mempolicy` (OpenBLAS: numpy, matplotlib) | a second app filter with those calls, used only for that app (`docs/findings.md` §2) | `bionic` 0001, `frameworks/base` 0002 |
 | `#!/usr/bin/env` scripts: no `/usr` | zygote binds `/system/bin` on an empty `/usr/bin` mountpoint (app only) | `frameworks/base` 0003 |
 | no `/dev/shm` (`sem_open`, `shm_open`, Python multiprocessing) | private 1 GB tmpfs, app-owned, labelled like the app's data | `frameworks/base` 0004, `nix.rc`, `nix.te` |
 | no prompt / line editing, Nix builder "getting pseudoterminal attributes": glibc ≥ 2.42 uses `TCGETS2`…`TCSETSF2`, not in Android's pty ioctl allowlist | allowed on the app's own ptys (`untrusted_app_all_devpts`) | `system/sepolicy` 0001 |
@@ -43,7 +43,7 @@ another build of the same package with a different key — keeps Android's stock
 - No root anywhere, no daemon, no neverallow disabled; the bootloader stays locked.
   The Nix store is ordinary app data: encrypted with the user's credentials, removed
   with the app, invisible to other apps.
-- What is relaxed, for that one app: five syscalls in its seccomp filter, terminal
+- What is relaxed, for that one app: a few syscalls in its seccomp filter (see §2 of `docs/findings.md`), terminal
   ioctls on its own ptys, hard links inside its own data, `/dev/shm`. Android forbids
   hard links for untrusted apps partly because installd must be able to delete an
   app's files reliably; links confined to the app's own data dir don't escape it, but
