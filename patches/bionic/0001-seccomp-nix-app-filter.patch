@@ -33,7 +33,7 @@ diff --git a/libc/seccomp/seccomp_policy.cpp b/libc/seccomp/seccomp_policy.cpp
 index 1ca4eec..42913b6 100644
 --- a/libc/seccomp/seccomp_policy.cpp
 +++ b/libc/seccomp/seccomp_policy.cpp
-@@ -231,8 +231,51 @@ enum FilterType {
+@@ -231,8 +231,59 @@ enum FilterType {
    APP,
    APP_ZYGOTE,
    SYSTEM,
@@ -63,29 +63,37 @@ index 1ca4eec..42913b6 100644
 +    __NR_set_robust_list, __NR_rseq, __NR_faccessat2, __NR_fchmodat2, __NR_openat2, __NR_setresuid, __NR_setresgid, __NR_setuid, __NR_setgid, __NR_setreuid, __NR_setregid, __NR_accept, __NR_mbind, __NR_get_mempolicy, __NR_set_mempolicy,
 +};
 +static const size_t nix_app_extra_syscalls_size = arraysize(nix_app_extra_syscalls);
++// io_uring_setup/_enter/_register (425-427): ENOSYS instead of SIGSYS. Node.js (libuv)
++// probes io_uring at start and falls back to normal syscalls when it fails; with the
++// app filter's SIGSYS it died instead. io_uring itself stays unavailable (syscall
++// survey of common programs, 2026-11-28: the only gap besides mbind).
++static const long nix_app_enosys_syscalls[] = { 425, 426, 427 };
++static const size_t nix_app_enosys_syscalls_size = arraysize(nix_app_enosys_syscalls);
 +#else
 +static const long* const nix_app_extra_syscalls = nullptr;
 +static const size_t nix_app_extra_syscalls_size = 0;
++static const long* const nix_app_enosys_syscalls = nullptr;
++static const size_t nix_app_enosys_syscalls_size = 0;
 +#endif
 +
 +// A separate block IN FRONT of the normal filter: "primary arch and one of these
-+// syscalls -> allow", else fall through to the unchanged filter. Kept out of the
++// syscalls -> ret", else fall through to the unchanged filter. Kept out of the
 +// primary section so the 64->32-bit jump (max 255) stays as long as before.
-+static void AllowExtraPrimarySyscalls(filter& f, const long* nrs, size_t n) {
++static void ExtraPrimarySyscalls(filter& f, const long* nrs, size_t n, __u32 ret) {
 +    if (n == 0) return;
 +    f.push_back(BPF_STMT(BPF_LD|BPF_W|BPF_ABS, arch_nr));
 +    f.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, PRIMARY_ARCH, 0, (__u8)(1 + 2 * n)));
 +    ExamineSyscall(f);
 +    for (size_t i = 0; i < n; ++i) {
 +        f.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, (__u32)nrs[i], 0, 1));
-+        Allow(f);
++        f.push_back(BPF_STMT(BPF_RET|BPF_K, ret));
 +    }
 +}
 +
  bool _set_seccomp_filter(FilterType type) {
      filter f;
  
-@@ -244,6 +287,7 @@ bool _set_seccomp_filter(FilterType type) {
+@@ -244,6 +295,7 @@ bool _set_seccomp_filter(FilterType type) {
  #endif
  
      switch (type) {
@@ -93,19 +101,21 @@ index 1ca4eec..42913b6 100644
        case APP:
          p = primary_app_filter;
          p_size = primary_app_filter_size;
-@@ -270,6 +314,11 @@ bool _set_seccomp_filter(FilterType type) {
+@@ -270,6 +322,13 @@ bool _set_seccomp_filter(FilterType type) {
          break;
      }
  
 +    if (type == APP_NIX) {
 +        static_assert(nix_app_extra_syscalls_size < 100, "jump must fit in 8 bits");
-+        AllowExtraPrimarySyscalls(f, nix_app_extra_syscalls, nix_app_extra_syscalls_size);
++        ExtraPrimarySyscalls(f, nix_app_extra_syscalls, nix_app_extra_syscalls_size, SECCOMP_RET_ALLOW);
++        ExtraPrimarySyscalls(f, nix_app_enosys_syscalls, nix_app_enosys_syscalls_size,
++                             SECCOMP_RET_ERRNO | 38 /* ENOSYS (asm-generic, arm64) */);
 +    }
 +
  #if defined(SECONDARY_ARCH)
      // Note that for mixed 64/32 bit architectures, ValidateArchitecture inserts a
      // jump that must be changed to point to the start of the 32-bit policy
-@@ -306,6 +355,10 @@ bool set_app_seccomp_filter() {
+@@ -306,6 +365,10 @@ bool set_app_seccomp_filter() {
      return _set_seccomp_filter(FilterType::APP);
  }
  

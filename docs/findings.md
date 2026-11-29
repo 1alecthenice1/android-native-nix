@@ -50,6 +50,18 @@ filter (stock + these calls) that zygote installs only for the configured app.
 Deliberately **not** added: io_uring, SysV IPC, landlock, futex2, and the NUMA calls
 that act on other processes or move pages (`migrate_pages`, `move_pages`).
 
+**io_uring returns ENOSYS instead of killing (2026-11-28).** A survey traced 24
+typical workloads on an aarch64 Linux host (Python's scientific stack, git, rsync,
+ssh, restic, curl, Node.js, ffmpeg, gcc, Go, Rust, …) and checked every syscall
+against the app allowlist plus the calls above. The only gap left was Node.js:
+libuv calls `io_uring_setup`, and SIGSYS kills it. io_uring stays closed, because
+it is a large kernel attack surface that Android shuts on purpose. For the
+configured app, `io_uring_setup`/`_enter`/`_register` (425–427) now return `ENOSYS`,
+so libuv can take its normal "not supported" path to ordinary file I/O. Other
+blocked calls still kill the process. Tested on the phone (2026-11-29, Node.js
+24.22.3, libuv 1.52.1): sync and async file I/O, 200 parallel writes, inotify,
+child processes, a loopback HTTP server, worker threads and crypto all work.
+
 ## 3. No prompt, and "getting pseudoterminal attributes: Permission denied"
 
 glibc ≥ 2.42 implements `tcgetattr`/`tcsetattr` with the termios2 ioctls
