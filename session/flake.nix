@@ -15,12 +15,17 @@
   };
 
   outputs = { nixpkgs, home-manager, ... }:
-    let pkgs = import nixpkgs { system = "aarch64-linux"; };
+    let pkgs = import nixpkgs {
+          system = "aarch64-linux";
+          # Claude Code is unfree; only needed with workstation.enable (workstation/module.nix)
+          config.allowUnfreePredicate = p: builtins.elem (nixpkgs.lib.getName p) [ "claude-code" ];
+        };
     in {
       homeConfigurations.native = home-manager.lib.homeManagerConfiguration {
         inherit pkgs;
         modules = [
           ./home.nix
+          ./workstation/module.nix   # off unless home.nix sets workstation.enable
           ({ pkgs, ... }:
           let
             # Android has no passwd entry for the app's UID and OpenSSH refuses to run

@@ -77,6 +77,29 @@ bash /sdcard/Download/nix-native/native-test.sh                # check everythin
 script, an example home-manager flake, the benchmark, and the test (`ALL PASSED` expected; each FAIL
 names the missing piece).
 
+### Workstation agent (optional)
+
+`session/workstation/` is the agent for the **Workstation** screen of the device build's Nix
+bridge app (Claude Code on the Fold: chat, Keep / Drop diff cards, editor, terminal tabs —
+[docs/workstation.md](https://github.com/1alecthenice1/lineage-rango-android-native-nix/blob/main/docs/workstation.md)).
+The screen is a privileged system app that only displays; `ws-agent` (Python, Anthropic's
+Claude Agent SDK) runs Claude Code, the shells and the project files here, in the
+unprivileged native-Nix app, and every tool use that needs approval is decided on the
+screen. It needs that ROM's bridge app (build 24+; terminal tabs 25+).
+
+```
+# home.nix
+workstation.enable = true;
+workstation.hosts = [ "mybox" ];   # optional: ssh host aliases for remote projects/terminals
+```
+
+Then `home-manager switch`, sign in once with `claude` in the terminal, set
+`allow-external-apps = true` in `~/.termux/termux.properties` (the screen starts
+`ws-agent-launch` through RUN_COMMAND with a one-time token), and open Workstation.
+`ws-agent-test --socket-only` runs its transport, terminal and relay checks without model
+calls. Dictation needs a `dictate --quiet FILE.wav` command that prints the text (e.g. a
+whisper.cpp wrapper); without one the mic button reports that.
+
 ## How much faster
 
 Pixel 10 Pro Fold, LineageOS 24, Nix 2.34.9 and the same nixpkgs pin in both sessions;

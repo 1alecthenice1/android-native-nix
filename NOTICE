@@ -12,3 +12,7 @@ mirrors the rules of AOSP's untrusted_app_27.te.
 vendor/native-nix/sepolicy/certs/nix-on-droid-fdroid.x509.pem: public signing
 certificate of the Nix-on-Droid app as built by F-Droid, included only to identify
 that app (mac_permissions.xml).
+
+session/workstation/ws-agent.py, ws-agent-test.py: written for this project, Apache-2.0.
+They use Anthropic's Claude Agent SDK and Claude Code (installed from nixpkgs at build time,
+not included here; Claude Code is under Anthropic's own terms).
