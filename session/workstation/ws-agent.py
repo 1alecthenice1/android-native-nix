@@ -878,13 +878,29 @@ async def listen(agent: Agent, spec: str, token: str, quit_ev: asyncio.Event):
                     break
 
 
+def _wrapper_path() -> str:
+    w = shutil.which("ws-agent")
+    return os.path.realpath(w) if w else ""
+
+
+# the launcher installed when this agent started: a later update that changes only its
+# environment (2026-12-05: WS_AGENT_UI_HOSTS gained proto) keeps ws-agent.py the same file,
+# so comparing the script alone missed it and the 6-hour-old agent kept the old host list
+_STARTED_WRAPPER = _wrapper_path()
+
+
 def stale() -> bool:
     """an update (home-manager switch / rebuild) installed a different ws-agent than this
-    running one: a long-lived agent (terminals keep it alive) would otherwise keep running old
-    code — and fail requests a newer screen makes. The screen offers a restart."""
+    running one — new code, new Python, or a new environment in the launcher: a long-lived
+    agent (terminals keep it alive) would otherwise keep running the old one and fail
+    requests a newer screen makes. The screen offers a restart."""
     try:
         wrapper = shutil.which("ws-agent")
-        return bool(wrapper) and os.path.abspath(__file__) not in Path(wrapper).read_text(errors="replace")
+        if not wrapper:
+            return False
+        if os.path.abspath(__file__) not in Path(wrapper).read_text(errors="replace"):
+            return True
+        return bool(_STARTED_WRAPPER) and _wrapper_path() != _STARTED_WRAPPER
     except OSError:
         return False
 
