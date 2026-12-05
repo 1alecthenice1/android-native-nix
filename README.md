@@ -100,6 +100,30 @@ Then `home-manager switch`, sign in once with `claude` in the terminal, set
 calls. Dictation needs a `dictate --quiet FILE.wav` command that prints the text (e.g. a
 whisper.cpp wrapper); without one the mic button reports that.
 
+### Art feed × Claude, with the TPU as preprocessor (optional)
+
+`session/art-ask/` is the Claude side of the device build's **art feed**: "Tell me more"
+about an artwork and "Read the text" (transcription and translation of inscriptions,
+calligraphy and seals), with follow-up questions. Claude Code runs on your own Claude
+login, with no API key and no tools. `session/tpu-detect/` runs PP-OCRv5's text detector
+on a Tensor G5 phone's TPU:
+- it's compiled on the phone by Google's Apache-2.0 LiteRT plugin; no Tensor SDK sign-up;
+- it takes about 12 ms per image;
+- art-ask uses it to send Claude full-resolution crops of the writing: +111 % characters
+  read on 40 museum inscriptions compared with one 1,568 px image.
+
+The study is in
+[docs/art-feed-claude.md](https://github.com/1alecthenice1/lineage-rango-android-native-nix/blob/main/docs/art-feed-claude.md),
+and the scripts behind it in `session/art-bench/`.
+
+```
+# home.nix
+artAsk.enable = true;
+tpuDetect.enable = true;   # Tensor G5 phones: find the writing first, send crops
+```
+
+It needs that ROM's art feed (build 26+; crops from build 27).
+
 ## How much faster
 
 Pixel 10 Pro Fold, LineageOS 24, Nix 2.34.9 and the same nixpkgs pin in both sessions;

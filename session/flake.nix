@@ -26,6 +26,8 @@
         modules = [
           ./home.nix
           ./workstation/module.nix   # off unless home.nix sets workstation.enable
+          ./tpu-detect/module.nix    # off unless home.nix sets tpuDetect.enable (Tensor G5 phones)
+          ./art-ask/module.nix       # off unless home.nix sets artAsk.enable
           ({ pkgs, ... }:
           let
             # Android has no passwd entry for the app's UID and OpenSSH refuses to run
