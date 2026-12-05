@@ -23,6 +23,10 @@ Run them on a computer (aarch64 or x86-64) with Python 3.11+.
 Python packages: `claude-agent-sdk`, `pillow`, and for C, D and `det-eval` also
 `onnxruntime`, `numpy`, `opencv-python` (or nixpkgs' `opencv4`) and `pyclipper`.
 
+- **`rec-eval.py`:** stage 3. Can PP-OCRv5's mobile recogniser read this on its own? It
+  runs the detector, perspective crops, the recogniser and CTC decoding on the CPU, with no
+  Claude requests. Result: 9.0 % of the characters, so there's no on-device draft. Model:
+  `PaddlePaddle/PP-OCRv5_mobile_rec_onnx` → `~/.cache/ppocr/rec-onnx/`.
 - **`writing-eval.py`:** stage 1, the rejected "writing detected" badge from EmbeddingGemma
   embeddings.
   - `collect`, `controls` and `tiles` prepare the images on the computer.
