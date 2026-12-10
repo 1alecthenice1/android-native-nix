@@ -11,6 +11,23 @@ local builds, `home-manager switch`, Python multiprocessing, a normal interactiv
 bash. The device build this comes from:
 [lineage-rango-android-native-nix](https://github.com/1alecthenice1/lineage-rango-android-native-nix).
 
+## In plain terms
+
+Android phones can run a full Linux toolset through an app called Nix-on-Droid, but it normally runs inside a translation layer (proot) that intercepts every system call. That makes it slow and unreliable. This project removes the translation layer: it changes the phone's operating system so that one trusted app can run Linux software natively, while every other app keeps Android's normal security rules.
+
+**Results, measured on a Pixel 10 Pro Fold:**
+- Programs start **2–4× faster**; file-heavy work runs **6–21× faster** (table under *How much faster*).
+- No root access, no disabled security rules, and the bootloader stays locked.
+- Every change is the narrowest one that works, and each one is explained in [docs/findings.md](docs/findings.md).
+
+**Optional AI features built on top:**
+- **Workstation:** an AI coding assistant (Anthropic's Claude Agent SDK) that runs on the phone without special permissions. Every action that needs approval is shown to the user on screen and only runs if they allow it.
+- **Art feed reader:** the phone's TPU finds the text in a photo of an artwork first, then sends close-up crops to Claude. On 40 museum inscriptions this read **111% more characters** than sending one full image (study in [art-feed-claude.md](https://github.com/1alecthenice1/lineage-rango-android-native-nix/blob/main/docs/art-feed-claude.md)).
+
+The rest of this page is the technical detail for people who want to build it.
+
+---
+
 ## Why
 
 Nix-on-Droid runs Nix inside proot, which traces every system call: slow (shell
