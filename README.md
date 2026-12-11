@@ -1,5 +1,7 @@
 # android-native-nix
 
+[![check](https://github.com/1alecthenice1/android-native-nix/actions/workflows/check.yml/badge.svg)](https://github.com/1alecthenice1/android-native-nix/actions/workflows/check.yml)
+
 A real `/nix/store` for one app on a **locked, verified-boot** Android — Nix without
 proot. Platform patches + SELinux policy for AOSP/LineageOS-based ROMs, and a
 session setup for the [Nix-on-Droid](https://github.com/nix-community/nix-on-droid)

@@ -1,0 +1,32 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shell scripts (shellcheck)
+        run: shellcheck -S warning apply-patches.sh session/*.sh
+
+      - name: Python syntax
+        run: python3 -m py_compile session/*/*.py session/tpu-detect/convert/*.py
+
+      - name: Patches parse
+        run: |
+          for p in $(find patches -name '*.patch'); do
+            git apply --stat "$p" > /dev/null || { echo "::error file=$p::patch does not parse"; exit 1; }
+          done
+
+      - name: SELinux policy files present
+        run: |
+          for f in file_contexts keys.conf mac_permissions.xml nix.te property_contexts seapp_contexts; do
+            test -s "vendor/native-nix/sepolicy/private/$f" || { echo "::error::missing $f"; exit 1; }
+          done

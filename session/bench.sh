@@ -21,8 +21,8 @@ median() { sort -n | awk '{a[NR]=$1} END {print a[int((NR+1)/2)]}'; }
 t() {  # t <label> <command…>: warm-up, then median of 5 wall-clock seconds
   local label=$1; shift
   "$@" >/dev/null 2>&1
-  local i s e
-  for i in 1 2 3 4 5; do
+  local s e
+  for _ in 1 2 3 4 5; do
     s=$(date +%s.%N); "$@" >/dev/null 2>&1; e=$(date +%s.%N)
     awk "BEGIN{print $e-$s}"
   done | median | xargs printf "%-44s %8.3f s\n" "$label"

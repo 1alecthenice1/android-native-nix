@@ -15,6 +15,7 @@
 #   itself (log: ~/native-bootstrap.log) — builds homeConfigurations.native into
 #   the real /nix and activates it; later changes: home-manager switch --flake
 #   ~/.config/nix-native#native
+# shellcheck disable=SC3040  # mksh (Android's sh) and bash both have pipefail
 set -euo pipefail
 # Android's toybox (dirname, mkdir, grep, …): the app's PATH lacks it, and a fresh
 # Nix-on-Droid proot env has no grep (2026-11-15: "dirname/grep: not found")
