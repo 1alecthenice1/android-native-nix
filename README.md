@@ -25,9 +25,10 @@ Android phones can run a full Linux toolset through an app called Nix-on-Droid, 
 - In daily use on my own phone, which has taken 32 signed system updates from the pipeline in the device repo.
 - Fails safe: if any piece is missing, the login falls back to the old proot method on its own, so a bad change never leaves the phone without a working terminal.
 
-**Optional AI features built on top:**
+**AI features built on top, in five apps of the device build:**
 - **Workstation:** an AI coding assistant (Anthropic's Claude Agent SDK) that runs on the phone without special permissions. Every action that needs approval is shown to the user on screen and only runs if they allow it.
-- **Art feed reader:** the phone's TPU finds the text in a photo of an artwork first, then sends close-up crops to Claude. On 40 museum inscriptions this read **111% more characters** than sending one full image (study in [art-feed-claude.md](https://github.com/1alecthenice1/lineage-rango-android-native-nix/blob/main/docs/art-feed-claude.md)).
+- **Art feed, Read with Claude, Bench:** the phone's TPU finds the text in a picture (or ranks articles), and Claude gets only what it needs. On 40 museum inscriptions, sending Claude close-up crops chosen by the TPU read **111% more characters** than sending one full image (measured with Claude Opus; study in [art-feed-claude.md](https://github.com/1alecthenice1/lineage-rango-android-native-nix/blob/main/docs/art-feed-claude.md)).
+- **Messaging:** texts from unknown senders are checked for scams on the TPU. Nothing leaves the phone.
 
 ## From native Nix to on-device AI
 
@@ -49,7 +50,8 @@ software can run on the phone and how Android can work with it**:
    Node.js (which Claude Code runs on) needed `io_uring` to fail gracefully instead
    of killing the process, and numpy needed the memory-policy calls OpenBLAS uses.
    Google's LiteRT compiles models for the Tensor TPU **on the phone itself**, and
-   the Claude Agent SDK, Python and the model runtimes come straight from nixpkgs.
+   the Claude Agent SDK and Python come straight from nixpkgs (Google's prebuilt LiteRT
+   release is pinned by hash in the same Nix build).
 2. **The system can trust one app.** The extra rights live in an SELinux domain,
    `nix_app`, that only the pinned, signed Nix app gets. That gives the operating
    system a **verifiable identity** to open narrow channels to, and nothing else:
@@ -67,18 +69,68 @@ software can run on the phone and how Android can work with it**:
    Nix job when the phone is charging and idle (photo indexing on the TPU), and
    "Share → Nix-on-Droid" hands any file to a Nix tool.
 
-**What that made possible:**
-- **Workstation:** Claude Code on the unfolded phone with chat, diffs, editor and
-  terminals. The privileged screen only **displays**; the agent runs in the
-  unprivileged Nix app, and every action that needs approval is decided on screen.
-  Splitting display and agent this way keeps the AI with no more rights than a
-  normal app.
-- **AI on the phone's own accelerators:** EmbeddingGemma on the Tensor TPU for search by
-  meaning (art and personal photos), a text detector on the TPU (~12 ms per image)
-  that picks what Claude should read closely.
-- **Native makes it usable:** the embedding server starts in 0.5 s instead of
-  1.9 s under proot, and each command-line call to the bridge in 0.07 s instead of
-  0.24 s (measurements in the bridge docs).
+### Five apps, one pattern
+
+Every AI feature follows the same path: an Android app in the ROM → a socket SELinux opens
+only to the ROM's apps → a program in the Nix environment → the phone's TPU and/or Claude. The pieces are
+shared: one TPU embedding server, one Claude server (one socket and token per app), one
+bridge.
+
+| App (since build) | What the AI does | How it reaches the Nix side |
+|---|---|---|
+| Art feed search (15) | Search works by meaning: EmbeddingGemma on the Tensor TPU | Starts the embedding server itself; sepolicy 0003 lets the ROM's privileged apps connect |
+| Workstation (24) | Claude Code on the unfolded phone: chat, diffs, editor, terminals, offline dictation (Whisper) | The privileged screen only **displays**; the agent runs in the unprivileged Nix app, and every action that needs approval is decided on screen |
+| Art feed × Claude (26; TPU detector 27) | Explains a work and reads its inscriptions, calligraphy and seals | Starts the Claude server; the TPU picks what Claude reads closely |
+| Read with Claude (28) | The same reading for any photo, shared image or screen | Same server, its own socket and token |
+| Bench (28) | Ranks engineering articles from what you read; groups the week into themes; Claude explains a piece on tap | TPU embeddings + the same Claude server |
+| Messaging (29) | Scores texts from unknown senders for scams | Gets TPU embeddings only. It parses messages from strangers, so it can't run commands: the bridge starts the server for it |
+
+Plus a nightly job (by build 19): Android's job scheduler runs a Nix program while the
+phone charges and is idle, which indexes new photos on the TPU for search by meaning.
+
+### One request, end to end: "Read the text"
+
+1. **Tap** in the art feed (a system app). If the Claude server isn't running, the app
+   starts it inside the Nix app, through Nix-on-Droid's run-command permission, which the
+   ROM pre-grants to its own apps.
+2. **Hand-off:** the image and a fresh 32-byte token go over a socket that SELinux
+   opens only to the ROM's privileged apps. The token makes it this app's: the server checks it and
+   accepts only this app's kind of request.
+3. **TPU:** `tpu-detect`, built in Nix against Google's LiteRT (prebuilt release,
+   pinned by hash) and compiled for the TPU on the phone (about 2.8 s, once per server
+   start), finds the writing in a 960×960 frame in **11.5–13 ms**. The CPU takes 209–244 ms for the same model.
+4. **Crops:** Python and Pillow (also from nixpkgs) build an overview plus full-resolution
+   crops of the regions, best first, until a 12,000-visual-token budget is used up
+   (at most 16).
+5. **Claude:** the Agent SDK sends them on the user's own Claude Code login with **no
+   tools and one turn**, so a prompt hidden in a picture can only change the answer
+   text. The answer streams back line by line. Measured with Opus on 40 works: about
+   34 s and 6,500 input tokens per answer.
+
+The privileged app holds no model and no credentials. The Nix side has no Android rights
+beyond its own sockets. Native Nix is what makes steps 3–5 possible on a phone: the
+Agent SDK runs Claude Code on Node.js, which needed the `io_uring` fix; Python and
+Pillow come from nixpkgs, and the pinned LiteRT release builds in the same flake. It
+also makes them quick: the embedding server starts in 0.5 s instead of 1.9 s under proot, and each command-line call to the bridge
+takes 0.07 s instead of 0.24 s (measurements in the bridge docs).
+
+## What this has to do with running data centers
+
+I'm an industrial electrician moving into critical facility and data center operations.
+I haven't run these tools in a data center. This is how the practices behind them carry
+over:
+
+| In this project | In a data center |
+|---|---|
+| Nix pins every package; any machine builds the same system, and a known-good generation is one step back | Standard configurations without drift across a fleet; a back-out plan for every change |
+| Extra rights go to one app by verified identity, over one socket that checks its caller | Segmented building-management, power-monitoring and OT networks; least-privilege vendor access |
+| AI runs on the device's own accelerator, next to the data; the coding agent acts only after a person approves | AI beside the equipment that keeps working when the uplink is down, with the technician authorizing under the procedure |
+| If any piece is missing, the login falls back to the old method on its own | Fail safe: degrade instead of going down (the same thinking as transfer switches and N+1) |
+| An acceptance test names the piece that failed; benchmarks before and after | Commissioning functional tests; baseline readings |
+| Test system first, signed updates, install verified on the device | Staged changes under a method of procedure, verified at each step |
+
+Incident reports, root-cause analyses and change procedures from my own infrastructure:
+[ops-portfolio](https://github.com/1alecthenice1/ops-portfolio).
 
 The rest of this page is the technical detail for people who want to build it.
 
