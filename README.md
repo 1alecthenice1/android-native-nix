@@ -28,6 +28,57 @@ Android phones can run a full Linux toolset through an app called Nix-on-Droid, 
 - **Workstation:** an AI coding assistant (Anthropic's Claude Agent SDK) that runs on the phone without special permissions. Every action that needs approval is shown to the user on screen and only runs if they allow it.
 - **Art feed reader:** the phone's TPU finds the text in a photo of an artwork first, then sends close-up crops to Claude. On 40 museum inscriptions this read **111% more characters** than sending one full image (study in [art-feed-claude.md](https://github.com/1alecthenice1/lineage-rango-android-native-nix/blob/main/docs/art-feed-claude.md)).
 
+## From native Nix to on-device AI
+
+Native Nix started as a speed fix. What it really changed was **what kind of
+software can run on the phone and how Android can work with it**:
+
+```
+ native Nix                  the Nix bridge                on-device AI
+ ──────────                  ──────────────                ────────────
+ real Linux processes   ──▶  a system app that gives   ──▶ Claude Code on the phone
+ (Node.js, Python/numpy,     those processes Android's     (Workstation), TPU search,
+ LiteRT) + an identity       functions: notifications,     TPU text detection for
+ the system can verify       mic, sensors, security        Claude, dictation,
+ (the nix_app domain)        chip, share sheet, jobs       overnight indexing
+```
+
+1. **Real Linux AI tooling runs on the phone.** Each blocked system call was found
+   and allowed for this one app only. Two of them opened the door to AI work:
+   Node.js (which Claude Code runs on) needed `io_uring` to fail gracefully instead
+   of killing the process, and numpy needed the memory-policy calls OpenBLAS uses.
+   Google's LiteRT compiles models for the Tensor TPU **on the phone itself**, and
+   the Claude Agent SDK, Python and the model runtimes come straight from nixpkgs.
+2. **The system can trust one app.** The extra rights live in an SELinux domain,
+   `nix_app`, that only the pinned, signed Nix app gets. That gives the operating
+   system a **verifiable identity** to open narrow channels to, and nothing else:
+   one rule lets the art feed reach the embedding server inside the Nix app, one
+   lets the Nix app reach the bridge.
+3. **The Nix bridge** ([docs](https://github.com/1alecthenice1/lineage-rango-android-native-nix/blob/main/docs/nix-bridge.md))
+   is a privileged system app that serves Android's functions to those Linux
+   programs over one socket, and answers only that app. Command-line tools can post
+   notifications, record from the microphone, read sensors and radios, sign with the
+   phone's security chip (fingerprint every time), talk to a YubiKey over NFC, and
+   take files from the share sheet.
+4. **New ways for Android and Linux programs to work together.** Android apps in
+   the ROM start Nix programs on demand (the art feed wakes a TPU embedding server;
+   the Workstation screen starts its agent), Android's job scheduler runs a nightly
+   Nix job when the phone is charging and idle (photo indexing on the TPU), and
+   "Share → Nix-on-Droid" hands any file to a Nix tool.
+
+**What that made possible:**
+- **Workstation:** Claude Code on the unfolded phone with chat, diffs, editor and
+  terminals. The privileged screen only **displays**; the agent runs in the
+  unprivileged Nix app, and every action that needs approval is decided on screen.
+  Splitting display and agent this way keeps the AI with no more rights than a
+  normal app.
+- **AI on the phone's own accelerators:** EmbeddingGemma on the Tensor TPU for search by
+  meaning (art and personal photos), a text detector on the TPU (~12 ms per image)
+  that picks what Claude should read closely.
+- **Native makes it usable:** the embedding server starts in 0.5 s instead of
+  1.9 s under proot, and each command-line call to the bridge in 0.07 s instead of
+  0.24 s (measurements in the bridge docs).
+
 The rest of this page is the technical detail for people who want to build it.
 
 ---
