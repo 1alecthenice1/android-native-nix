@@ -114,13 +114,14 @@ Pillow come from nixpkgs, and the pinned LiteRT release builds in the same flake
 also makes them quick: the embedding server starts in 0.5 s instead of 1.9 s under proot, and each command-line call to the bridge
 takes 0.07 s instead of 0.24 s (measurements in the bridge docs).
 
-## What this has to do with running data centers
+## What this has to do with data center critical environments
 
-I'm an industrial electrician moving into critical facility and data center operations.
-I haven't run these tools in a data center. This is how the practices behind them carry
+I'm an industrial electrician with a background in medium-voltage power restoration and
+AWS data center engineering operations, moving into critical environment engineering.
+These tools weren't built for a data center; this is how the practices behind them carry
 over:
 
-| In this project | In a data center |
+| In this project | In a critical environment |
 |---|---|
 | Nix pins every package; any machine builds the same system, and a known-good generation is one step back | Standard configurations without drift across a fleet; a back-out plan for every change |
 | Extra rights go to one app by verified identity, over one socket that checks its caller | Segmented building-management, power-monitoring and OT networks; least-privilege vendor access |
