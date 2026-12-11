@@ -19,6 +19,8 @@ Android phones can run a full Linux toolset through an app called Nix-on-Droid, 
 - Programs start **2–4× faster**; file-heavy work runs **6–21× faster** (table under *How much faster*).
 - No root access, no disabled security rules, and the bootloader stays locked.
 - Every change is the narrowest one that works, and each one is explained in [docs/findings.md](docs/findings.md).
+- An automated acceptance test (`session/native-test.sh`) checks every piece on the phone and names the missing one if something fails.
+- In daily use on my own phone, which has taken 32 signed system updates from the pipeline in the device repo.
 
 **Optional AI features built on top:**
 - **Workstation:** an AI coding assistant (Anthropic's Claude Agent SDK) that runs on the phone without special permissions. Every action that needs approval is shown to the user on screen and only runs if they allow it.
