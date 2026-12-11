@@ -23,6 +23,7 @@ Android phones can run a full Linux toolset through an app called Nix-on-Droid, 
 - Every change is the narrowest one that works, and each one is explained in [docs/findings.md](docs/findings.md).
 - An automated acceptance test (`session/native-test.sh`) checks every piece on the phone and names the missing one if something fails.
 - In daily use on my own phone, which has taken 32 signed system updates from the pipeline in the device repo.
+- Fails safe: if any piece is missing, the login falls back to the old proot method on its own, so a bad change never leaves the phone without a working terminal.
 
 **Optional AI features built on top:**
 - **Workstation:** an AI coding assistant (Anthropic's Claude Agent SDK) that runs on the phone without special permissions. Every action that needs approval is shown to the user on screen and only runs if they allow it.
